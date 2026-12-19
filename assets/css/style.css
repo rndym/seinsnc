@@ -128,6 +128,14 @@ ul { margin: 0; padding: 0; list-style: none; }
   background-size: 64px 64px; mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
 }
+.hero-photos { position: absolute; inset: 0; z-index: 0; }
+.hero-photo { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 1.6s ease; }
+.hero-photo.on { opacity: 1; }
+.hero.has-photos::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(5,8,18,.55) 0%, rgba(5,8,18,.35) 40%, rgba(5,8,18,.85) 100%); }
+.hero.has-photos .radar { opacity: .35; z-index: 1; }
+.brand-mark.has-logo { background: #fff; overflow: hidden; }
+.brand-mark.has-logo img { width: 100%; height: 100%; object-fit: contain; }
+.cert-img { border-radius: 10px; margin-bottom: 20px; border: 1px solid var(--line); width: 100%; height: auto; }
 .radar {
   position: absolute; right: -6%; top: 50%; width: min(820px, 92vw); aspect-ratio: 1;
   transform: translateY(-52%); opacity: 0.95; pointer-events: none;
@@ -404,7 +412,15 @@ figure { margin: 0; }
   .pillars, .cards, .cards.c2, .partner-cols, .gallery { grid-template-columns: 1fr; }
   .stats { grid-template-columns: 1fr 1fr; row-gap: 44px; margin-top: 60px; }
   .steps { grid-template-columns: 1fr 1fr; }
-  .radar { right: -40%; opacity: 0.55; width: 130vw; }
+  .hero-photos { position: absolute; inset: 0; z-index: 0; }
+.hero-photo { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 1.6s ease; }
+.hero-photo.on { opacity: 1; }
+.hero.has-photos::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(5,8,18,.55) 0%, rgba(5,8,18,.35) 40%, rgba(5,8,18,.85) 100%); }
+.hero.has-photos .radar { opacity: .35; z-index: 1; }
+.brand-mark.has-logo { background: #fff; overflow: hidden; }
+.brand-mark.has-logo img { width: 100%; height: 100%; object-fit: contain; }
+.cert-img { border-radius: 10px; margin-bottom: 20px; border: 1px solid var(--line); width: 100%; height: auto; }
+.radar { right: -40%; opacity: 0.55; width: 130vw; }
   .hero-in { padding: 130px 0 110px; }
   .panel { padding: 40px 28px; min-height: 0; }
   .panel .btn { margin-top: 32px; }
