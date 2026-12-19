@@ -1,5 +1,5 @@
 # 관리용 엑셀(구글 스프레드시트)로 홈페이지를 만들어 GitHub Pages에 올립니다.
-# 실행 시점: 저장소에 파일을 올릴 때, 매시간, 또는 Actions 탭에서 'Run workflow'를 누를 때
+# 실행 시점: 저장소에 파일을 올릴 때, 매시간(새 페이지 파일과 예비 화면 갱신), 또는 Actions 탭에서 Run workflow
 name: 홈페이지 업데이트
 
 on:
@@ -30,7 +30,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: 패키지 설치
-        run: pip install openpyxl pillow
+        run: pip install openpyxl
       - name: 엑셀로 홈페이지 만들기
         run: python tools/build.py
       - uses: actions/configure-pages@v5
