@@ -38,6 +38,8 @@ if (errors.length) {
   process.exit(1);
 }
 
+/* 빌드할 때마다 바뀌는 번호: 디자인·스크립트를 고친 뒤 방문자 브라우저가 예전 파일을 쓰지 않도록 */
+const V = Date.now().toString(36);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 for (const { code, path: rel } of R.pages(D)) {
@@ -59,7 +61,7 @@ for (const { code, path: rel } of R.pages(D)) {
 <link rel="icon" href="${root}assets/img/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://docs.google.com" crossorigin>
-<link rel="stylesheet" href="${root}assets/css/style.css">
+<link rel="stylesheet" href="${root}assets/css/style.css?v=${V}">
 </head>
 <body data-root="${root}" data-page="${esc(code)}">
 <a class="skip" href="#main">본문 바로가기</a>
@@ -68,11 +70,11 @@ ${out.header}
 ${out.main}
 </main>
 ${out.footer}
-<script src="${root}assets/js/config.js"></script>
-<script src="${root}assets/js/snapshot.js"></script>
-<script src="${root}assets/js/render.js"></script>
-<script src="${root}assets/js/main.js"></script>
-<script src="${root}assets/js/live.js"></script>
+<script src="${root}assets/js/config.js?v=${V}"></script>
+<script src="${root}assets/js/snapshot.js?v=${V}"></script>
+<script src="${root}assets/js/render.js?v=${V}"></script>
+<script src="${root}assets/js/main.js?v=${V}"></script>
+<script src="${root}assets/js/live.js?v=${V}"></script>
 </body>
 </html>
 `;
