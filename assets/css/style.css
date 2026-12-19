@@ -135,6 +135,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .hero.has-photos .radar { opacity: .35; z-index: 1; }
 .brand-logo { display: flex; align-items: center; height: 52px; padding: 4px 12px; background: #fff; border-radius: 10px; }
 .brand-logo img { height: 44px; width: auto; display: block; }
+.brand-basic { display: none; align-items: center; gap: 12px; }
+.brand.logo-fail .brand-logo { display: none; }
+.brand.logo-fail .brand-basic { display: flex; }
 @media (max-width: 560px) { .brand-logo { height: 44px; padding: 3px 9px; } .brand-logo img { height: 38px; } }
 .cert-img { border-radius: 10px; margin-bottom: 20px; border: 1px solid var(--line); width: 100%; height: auto; }
 .radar {
@@ -420,6 +423,9 @@ figure { margin: 0; }
 .hero.has-photos .radar { opacity: .35; z-index: 1; }
 .brand-logo { display: flex; align-items: center; height: 52px; padding: 4px 12px; background: #fff; border-radius: 10px; }
 .brand-logo img { height: 44px; width: auto; display: block; }
+.brand-basic { display: none; align-items: center; gap: 12px; }
+.brand.logo-fail .brand-logo { display: none; }
+.brand.logo-fail .brand-basic { display: flex; }
 @media (max-width: 560px) { .brand-logo { height: 44px; padding: 3px 9px; } .brand-logo img { height: 38px; } }
 .cert-img { border-radius: 10px; margin-bottom: 20px; border: 1px solid var(--line); width: 100%; height: auto; }
 .radar { right: -40%; opacity: 0.55; width: 130vw; }
