@@ -1,158 +1,117 @@
-/* 세인에스앤씨(주) 홈페이지 공통 스크립트 */
+/* 세인에스앤씨(주) 홈페이지 화면 동작 (메뉴, 등장 효과, 갤러리 분류, 문의 양식, 첫 화면 사진)
+ * live.js가 시트 내용으로 화면을 다시 그린 뒤에도 SeinInit(true)로 다시 연결됩니다.
+ */
 (function () {
   "use strict";
   var doc = document.documentElement;
-  var root = document.body.getAttribute("data-root") || "";
   doc.classList.add("js");
+  var once = false, io = null, heroTimer = null;
 
-  /* 헤더: 스크롤 시 배경 진하게 */
-  var header = document.querySelector(".site-header");
   function onScroll() {
+    var header = document.querySelector(".site-header");
     if (header) header.classList.toggle("scrolled", window.scrollY > 20);
   }
-  onScroll();
-  window.addEventListener("scroll", onScroll, { passive: true });
 
-  /* 모바일 메뉴 */
-  var toggle = document.querySelector(".nav-toggle");
-  if (toggle) {
-    toggle.addEventListener("click", function () {
-      var open = doc.classList.toggle("nav-open");
-      toggle.setAttribute("aria-expanded", open ? "true" : "false");
-    });
-  }
+  function init(afterSwap) {
+    if (!once) {
+      once = true;
+      window.addEventListener("scroll", onScroll, { passive: true });
+      window.addEventListener("hashchange", applyHash);
+    }
+    onScroll();
+    doc.classList.remove("nav-open");
 
-  /* 등장 효과 */
-  var items = document.querySelectorAll(".reveal");
-  if ("IntersectionObserver" in window) {
-    var io = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (e) {
-          if (e.isIntersecting) {
-            e.target.classList.add("in");
-            io.unobserve(e.target);
-          }
-        });
-      },
-      { threshold: 0.12 }
-    );
-    items.forEach(function (el) { io.observe(el); });
-  } else {
-    items.forEach(function (el) { el.classList.add("in"); });
-  }
-
-  function esc(s) {
-    return String(s).replace(/[&<>"]/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
-    });
-  }
-
-  /* 공지사항 목록: data-notices="3" 이면 최근 3건만 */
-  document.querySelectorAll("[data-notices]").forEach(function (ul) {
-    var list = window.NOTICES || [];
-    var limit = parseInt(ul.getAttribute("data-notices"), 10);
-    var full = !limit;
-    if (limit) list = list.slice(0, limit);
-    ul.innerHTML = list
-      .map(function (n) {
-        var badge = n.isNew ? '<span class="badge">NEW</span>' : "";
-        var body = full && n.body ? '<p class="b">' + esc(n.body).replace(/\n/g, "<br>") + "</p>" : "";
-        if (full && n.file && n.file.url) {
-          var fu = /^https?:/.test(n.file.url) ? n.file.url : root + n.file.url;
-          body += '<p class="b"><a class="attach" href="' + esc(fu) + '" target="_blank" rel="noopener">첨부파일 · ' + esc(n.file.name) + "</a></p>";
-        }
-        var inner =
-          '<span class="t">' + badge + esc(n.title) + "</span>" +
-          '<time class="d" datetime="' + esc(n.date) + '">' + esc(n.date) + "</time>" + body;
-        return full
-          ? "<li><div>" + inner + "</div></li>"
-          : '<li><a href="' + root + 'board/notice.html">' + inner + "</a></li>";
-      })
-      .join("");
-  });
-
-  /* 갤러리 */
-  var grid = document.querySelector("[data-gallery]");
-  if (grid) {
-    var cats = window.GALLERY_CATS || {};
-    var bar = document.querySelector("[data-filters]");
-    var current = (location.hash || "").replace("#", "");
-    if (!cats[current]) current = "all";
-
-    var icon =
-      '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">' +
-      '<rect x="8" y="14" width="48" height="36" rx="5"/><circle cx="24" cy="28" r="5"/>' +
-      '<path d="M10 46l14-12 10 8 8-7 12 11"/></svg>';
-
-    function draw() {
-      var list = (window.GALLERY || []).filter(function (g) {
-        return current === "all" || g.cat === current;
+    /* 모바일 메뉴 */
+    var toggle = document.querySelector(".nav-toggle");
+    if (toggle && !toggle._bound) {
+      toggle._bound = true;
+      toggle.addEventListener("click", function () {
+        var open = doc.classList.toggle("nav-open");
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
       });
-      grid.innerHTML = list.length
-        ? list.map(function (g) {
-            var pic = g.img
-              ? '<img src="' + (/^https?:/.test(g.img) ? "" : root) + esc(g.img) + '" alt="' + esc(g.title) + '" loading="lazy">'
-              : "<div>" + icon + "사진 준비 중</div>";
-            return (
-              '<figure class="g-item"><div class="ph' + (g.cat === "rnd" ? " teal" : "") + '">' + pic + "</div>" +
-              "<figcaption><b>" + esc(g.title) + "</b><span>" + esc(cats[g.cat] || "") +
-              (g.desc ? " · " + esc(g.desc) : "") + "</span></figcaption></figure>"
-            );
-          }).join("")
-        : '<p class="note">등록된 사진이 없습니다.</p>';
-      if (bar) {
-        bar.querySelectorAll("button").forEach(function (b) {
-          b.setAttribute("aria-pressed", b.getAttribute("data-cat") === current ? "true" : "false");
-        });
-      }
     }
 
-    if (bar) {
-      var keys = ["all"].concat(Object.keys(cats));
-      bar.innerHTML = keys
-        .map(function (k) {
-          return '<button type="button" data-cat="' + k + '">' + (k === "all" ? "전체" : esc(cats[k])) + "</button>";
-        })
-        .join("");
+    /* 등장 효과: 다시 그린 경우 이미 화면에 보이는 부분은 바로 표시 */
+    var items = document.querySelectorAll(".reveal:not(.in)");
+    if ("IntersectionObserver" in window) {
+      if (!io) {
+        io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (e) {
+            if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+          });
+        }, { threshold: 0.12 });
+      }
+      items.forEach(function (el) {
+        if (afterSwap && el.getBoundingClientRect().top < window.innerHeight) el.classList.add("in");
+        else io.observe(el);
+      });
+    } else {
+      items.forEach(function (el) { el.classList.add("in"); });
+    }
+
+    /* 갤러리 분류 */
+    var bar = document.querySelector("[data-filters]");
+    if (bar && !bar._bound) {
+      bar._bound = true;
       bar.addEventListener("click", function (e) {
         var b = e.target.closest("button");
         if (!b) return;
-        current = b.getAttribute("data-cat");
-        history.replaceState(null, "", current === "all" ? location.pathname : "#" + current);
-        draw();
+        var cat = b.getAttribute("data-cat");
+        history.replaceState(null, "", cat ? "#" + encodeURIComponent(cat) : location.pathname);
+        filter(cat);
       });
     }
-    window.addEventListener("hashchange", function () {
-      var h = location.hash.replace("#", "");
-      current = cats[h] ? h : "all";
-      draw();
-    });
-    draw();
+    applyHash();
+
+    /* 문의 양식: 메일 프로그램으로 넘김 (저장하지 않음) */
+    var form = document.querySelector("[data-inquiry]");
+    if (form && !form._bound) {
+      form._bound = true;
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var f = form.elements, mail = form.getAttribute("data-mail") || "";
+        var subject = "[홈페이지 문의] " + f.topic.value + " - " + f.title.value;
+        var body = "회사/소속: " + f.company.value + "\n성함: " + f.name.value + "\n연락처: " + f.phone.value +
+          "\n문의 분야: " + f.topic.value + "\n\n" + f.message.value;
+        location.href = "mailto:" + mail + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+      });
+    }
+
+    /* 첫 화면 배경 사진 순환 */
+    if (heroTimer) { clearInterval(heroTimer); heroTimer = null; }
+    var photos = document.querySelectorAll(".hero-photo");
+    if (photos.length > 1 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      var k = 0;
+      heroTimer = setInterval(function () {
+        photos[k].classList.remove("on");
+        k = (k + 1) % photos.length;
+        photos[k].classList.add("on");
+      }, 6000);
+    }
   }
 
-  /* 문의사항: 작성 내용을 메일 프로그램으로 넘깁니다 (서버 저장 없음) */
-  var form = document.querySelector("[data-inquiry]");
-  if (form) {
-    var mail = (window.SITE && window.SITE.email) || "";
-    document.querySelectorAll("[data-mail]").forEach(function (a) {
-      a.textContent = mail;
-      a.setAttribute("href", "mailto:" + mail);
-    });
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      var f = form.elements;
-      var subject = "[홈페이지 문의] " + f.topic.value + " - " + f.title.value;
-      var body =
-        "회사/소속: " + f.company.value + "\n" +
-        "성함: " + f.name.value + "\n" +
-        "연락처: " + f.phone.value + "\n" +
-        "문의 분야: " + f.topic.value + "\n\n" +
-        f.message.value;
-      location.href = "mailto:" + mail + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+  function applyHash() {
+    if (!document.querySelector("[data-gallery]")) return;
+    var h = "";
+    try { h = decodeURIComponent(location.hash.replace(/^#/, "")); } catch (e) { h = ""; }
+    filter(h);
+  }
+
+  function filter(cat) {
+    var bar = document.querySelector("[data-filters]");
+    var known = false;
+    if (bar) {
+      bar.querySelectorAll("button").forEach(function (b) { if (b.getAttribute("data-cat") === cat) known = true; });
+      if (!known) cat = "";
+      bar.querySelectorAll("button").forEach(function (b) {
+        b.setAttribute("aria-pressed", b.getAttribute("data-cat") === cat ? "true" : "false");
+      });
+    }
+    document.querySelectorAll("[data-gallery] .g-item").forEach(function (g) {
+      g.hidden = !!cat && g.getAttribute("data-cat") !== cat;
     });
   }
 
-  /* 푸터 연도 */
-  var y = document.querySelector("[data-year]");
-  if (y) y.textContent = new Date().getFullYear();
+  window.SeinInit = init;
+  init(false);
 })();
