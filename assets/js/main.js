@@ -56,7 +56,11 @@
     ul.innerHTML = list
       .map(function (n) {
         var badge = n.isNew ? '<span class="badge">NEW</span>' : "";
-        var body = full && n.body ? '<p class="b">' + esc(n.body) + "</p>" : "";
+        var body = full && n.body ? '<p class="b">' + esc(n.body).replace(/\n/g, "<br>") + "</p>" : "";
+        if (full && n.file && n.file.url) {
+          var fu = /^https?:/.test(n.file.url) ? n.file.url : root + n.file.url;
+          body += '<p class="b"><a class="attach" href="' + esc(fu) + '" target="_blank" rel="noopener">첨부파일 · ' + esc(n.file.name) + "</a></p>";
+        }
         var inner =
           '<span class="t">' + badge + esc(n.title) + "</span>" +
           '<time class="d" datetime="' + esc(n.date) + '">' + esc(n.date) + "</time>" + body;
@@ -87,7 +91,7 @@
       grid.innerHTML = list.length
         ? list.map(function (g) {
             var pic = g.img
-              ? '<img src="' + root + esc(g.img) + '" alt="' + esc(g.title) + '" loading="lazy">'
+              ? '<img src="' + (/^https?:/.test(g.img) ? "" : root) + esc(g.img) + '" alt="' + esc(g.title) + '" loading="lazy">'
               : "<div>" + icon + "사진 준비 중</div>";
             return (
               '<figure class="g-item"><div class="ph' + (g.cat === "rnd" ? " teal" : "") + '">' + pic + "</div>" +
