@@ -62,7 +62,9 @@
     if (!got || !changed) return;
     var out = R.page(D, code, root);
     if (!out) return;
-    swap(out);
+    /* 처음 화면(저장된 내용)과 비교해 실제로 달라진 부분만 바꿈 → 로고·메뉴가 불필요하게 깜빡이지 않음 */
+    var base = R.page(snap, code, root) || {};
+    swap(out, base);
   });
 
   /* 비교할 때 빈 줄과 안내 칸은 무시 */
@@ -74,15 +76,28 @@
     }).filter(Boolean);
   }
 
-  function swap(out) {
+  function swap(out, base) {
     var tmp = document.createElement("div");
     var h = document.querySelector(".site-header");
     var m = document.getElementById("main");
     var f = document.querySelector(".site-footer");
-    if (h) { tmp.innerHTML = out.header; h.parentNode.replaceChild(tmp.firstChild, h); }
-    if (m) m.innerHTML = out.main;
-    if (f) { tmp.innerHTML = out.footer; f.parentNode.replaceChild(tmp.firstChild, f); }
+    var changed = false;
+    if (h && out.header !== base.header) {
+      var logoOld = h.querySelector(".brand-logo img");
+      tmp.innerHTML = out.header;
+      var nh = tmp.firstChild;
+      var logoNew = nh.querySelector(".brand-logo img");
+      /* 로고 주소가 같으면 이미 불러온 로고 그림을 그대로 옮겨 다시 불러오지 않음 */
+      if (logoOld && logoNew && logoOld.getAttribute("src") === logoNew.getAttribute("src")) {
+        logoNew.parentNode.replaceChild(logoOld, logoNew);
+      }
+      if (h.classList.contains("scrolled")) nh.classList.add("scrolled");
+      h.parentNode.replaceChild(nh, h);
+      changed = true;
+    }
+    if (m && out.main !== base.main) { m.innerHTML = out.main; changed = true; }
+    if (f && out.footer !== base.footer) { tmp.innerHTML = out.footer; f.parentNode.replaceChild(tmp.firstChild, f); changed = true; }
     document.title = out.title;
-    if (window.SeinInit) window.SeinInit(true);
+    if (changed && window.SeinInit) window.SeinInit(true);
   }
 })();
