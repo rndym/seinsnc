@@ -6,8 +6,17 @@
 ## 내용이 반영되는 흐름
 
 ```
-구글 스프레드시트 수정 → (매시간 자동, 또는 Actions에서 Run workflow) → tools/build.py 가 시트를 읽어 페이지 생성 → GitHub Pages 배포
+구글 시트 수정 / SEINSNC 폴더에 사진·자료 추가
+  → 시트의 Apps Script가 1~5분 안에 GitHub Actions '홈페이지 업데이트' 실행
+  → tools/build.py 가 시트를 읽고 드라이브 사진을 내려받아 페이지 생성
+  → GitHub Pages 배포
 ```
+
+- 시트를 고치면 마지막 수정 후 30초가 지나면 반영을 시작합니다 (약 1~2분).
+- 사진은 구글 드라이브 `내 드라이브 > SEINSNC > 사진`, 자료는 `SEINSNC > 자료` 폴더에 두고 시트에는 파일 이름만 적습니다.
+- 시트 메뉴 `홈페이지 → 지금 홈페이지에 반영하기`로 바로 반영할 수 있습니다.
+- Apps Script 코드는 `tools/apps-script.gs` 에 같은 내용이 있습니다. GitHub 토큰은 시트의 스크립트 속성에만 저장됩니다.
+- 안전장치로 매시간 한 번씩도 자동 실행됩니다.
 
 - 시트 주소는 `data/sheet-url.txt` 에 적습니다.
 - 시트를 읽지 못하면 저장소의 `data/content.xlsx` 로 만듭니다.
@@ -36,13 +45,13 @@
 | `tools/build.py` | 엑셀을 읽어 모든 페이지를 만드는 생성기 |
 | `.github/workflows/update-site.yml` | 자동 갱신 설정 |
 | `assets/css/style.css` | 디자인 (색상, 글꼴, 배치) |
-| `assets/img/gallery/` | 갤러리·사업 페이지 사진 |
+| `tools/apps-script.gs` | 구글 시트에 붙어 있는 자동 반영 스크립트 (참고용 사본) |
 | 나머지 `.html`, `assets/js/data.js` | 생성기가 만드는 파일 (직접 고치지 마세요) |
 
 ## 내 컴퓨터에서 미리 보기
 
 ```bash
-pip install openpyxl
+pip install openpyxl pillow
 python3 tools/build.py --local     # data/content.xlsx 로 만들기
 python3 -m http.server 8000        # 브라우저에서 http://localhost:8000
 ```
