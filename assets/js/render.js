@@ -187,10 +187,13 @@
     }).join("");
     var logo = imgUrl(s.get("로고 링크"), 600, s.root);
     /* 로고 이미지가 있으면 흰 바탕 위에 로고만, 없으면 기본 심볼 + 회사 이름 */
-    var brand = logo
-      ? '<span class="brand-logo"><img src="' + esc(logo) + '" alt="' + esc(s.get("회사명")) + '"></span>'
-      : '<span class="brand-mark">' + MARK + '</span><span class="brand-name">' + esc(s.get("회사명_짧게", s.get("회사명"))) +
+    /* 로고를 불러오지 못하면(공유 안 됨 등) 기본 심볼 + 회사 이름으로 대신 표시 */
+    var basic = '<span class="brand-mark">' + MARK + '</span><span class="brand-name">' + esc(s.get("회사명_짧게", s.get("회사명"))) +
         '<span class="brand-sub">' + esc(s.get("영문표기")) + "</span></span>";
+    var brand = logo
+      ? '<span class="brand-logo"><img src="' + esc(logo) + '" alt="' + esc(s.get("회사명")) +
+        '" onerror="this.parentNode.parentNode.classList.add(\'logo-fail\')"></span><span class="brand-basic">' + basic + "</span>"
+      : basic;
     return '<header class="site-header"><div class="wrap header-in">' +
       '<a class="brand" href="' + s.root + 'index.html" aria-label="' + esc(s.get("회사명")) + ' 홈">' + brand + "</a>" +
       '<button class="nav-toggle" type="button" aria-label="메뉴 열기" aria-expanded="false"><span></span><span></span><span></span></button>' +
