@@ -11,7 +11,13 @@
     python3 tools/build.py            # 시트 → 홈페이지 전체 생성
     python3 tools/build.py --local    # 구글 시트를 무시하고 data/content.xlsx 만 사용
 
-필요한 패키지: openpyxl  (pip install openpyxl)
+사진·자료 파일:
+  구글 드라이브 내 드라이브 > SEINSNC > 사진 / 자료 폴더에 올린 파일은 시트에 파일 이름만 적으면 됩니다.
+  시트에 붙은 Apps Script가 두 폴더의 파일 목록을 숨김 시트 '_파일목록'에 적어 두고,
+  이 생성기는 그 목록에서 파일을 찾아 사진은 내려받아 홈페이지에 넣고, 자료는 드라이브 링크로 연결합니다.
+  구글 드라이브 링크를 그대로 붙여 넣어도 됩니다.
+
+필요한 패키지: openpyxl, pillow  (pip install openpyxl pillow)
 """
 import datetime as dt
 import html
@@ -32,6 +38,8 @@ except ImportError:
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL_XLSX = ROOT / "data" / "content.xlsx"
 URL_FILE = ROOT / "data" / "sheet-url.txt"
+DRIVE_IMG_DIR = "assets/img/drive"
+MAX_IMG = 1600   # 사진 긴 변 최대 픽셀
 
 
 class SheetError(Exception):
@@ -104,6 +112,12 @@ def read_rows(wb, name, required=()):
             continue
         out.append(row)
     return out
+
+
+def read_optional(wb, name, required=()):
+    if name not in wb.sheetnames:
+        return []
+    return read_rows(wb, name, required)
 
 
 def yes(v):
@@ -187,6 +201,57 @@ DECOS = [
 ]
 
 
+# ================================================================ 구글 드라이브 파일
+DRIVE_ID = re.compile(r"(?:/d/|[?&]id=|/folders/)([A-Za-z0-9_-]{20,})")
+
+
+def _http_get(url, timeout=60):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 seinsnc-site-builder"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read(), r.headers.get("Content-Type", "")
+
+
+def download_drive_image(fid, name):
+    """공개된 드라이브 사진을 내려받아 줄인 뒤 assets/img/drive 에 저장. 실패하면 None"""
+    data = None
+    for url in ("https://drive.usercontent.google.com/download?id={}&export=download".format(fid),
+                "https://drive.google.com/uc?export=download&id={}".format(fid)):
+        try:
+            body, ctype = _http_get(url)
+            if body[:20].lstrip().lower().startswith((b"<!doctype", b"<html")):
+                continue
+            data = body
+            break
+        except Exception:
+            continue
+    if data is None:
+        print("::warning::드라이브 사진 '{}'를 내려받지 못했습니다. 파일이 SEINSNC/사진 폴더에 있고 "
+              "'링크가 있는 모든 사용자'로 공유되어 있는지 확인하세요.".format(name))
+        return None
+    out_dir = ROOT / DRIVE_IMG_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        from PIL import Image, ImageOps
+        im = Image.open(io.BytesIO(data))
+        im = ImageOps.exif_transpose(im)
+        im.thumbnail((MAX_IMG, MAX_IMG))
+        if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+            rel = "{}/{}.png".format(DRIVE_IMG_DIR, fid)
+            im.save(ROOT / rel, "PNG", optimize=False)
+        else:
+            rel = "{}/{}.jpg".format(DRIVE_IMG_DIR, fid)
+            im.convert("RGB").save(ROOT / rel, "JPEG", quality=84, progressive=True)
+        return rel
+    except ImportError:
+        ext = (Path(name).suffix or ".jpg").lower()
+        rel = "{}/{}{}".format(DRIVE_IMG_DIR, fid, ext)
+        (ROOT / rel).write_bytes(data)
+        return rel
+    except Exception as e:
+        print("::warning::'{}'는 사진 파일로 열 수 없습니다. JPG나 PNG로 올려 주세요. ({})".format(name, e))
+        return None
+
+
 # ================================================================ 사이트 데이터
 class Site:
     def __init__(self, wb):
@@ -203,6 +268,12 @@ class Site:
         self.partners = read_rows(wb, "협력기관", ["구분", "이름"])
         self.notices = read_rows(wb, "공지사항", ["날짜", "제목"])
         self.gallery = read_rows(wb, "갤러리", ["분류", "제목"])
+        self.library = read_optional(wb, "자료실", ["제목"])
+        self.files = {}
+        for f in read_optional(wb, "_파일목록", ["파일명", "파일ID"]):
+            for key in (f["파일명"], (f.get("폴더", "") + "/" + f["파일명"]).strip("/")):
+                self.files.setdefault(key.lower(), f)
+        self._img_cache = {}
 
         seen = set()
         for p in self.pages:
@@ -241,6 +312,54 @@ class Site:
     def href(self, code):
         p = self.by_code.get(code)
         return p["파일주소"] if p else None
+
+    def drive_file(self, value):
+        """시트 칸의 값(파일 이름 또는 드라이브 링크) → (파일ID, 이름)"""
+        v = (value or "").strip()
+        if not v:
+            return None, ""
+        m = DRIVE_ID.search(v) if v.startswith("http") else None
+        if m:
+            return m.group(1), v
+        f = self.files.get(v.lower()) or self.files.get(v.lower().lstrip("/"))
+        if f:
+            return f["파일ID"], f["파일명"]
+        return None, v
+
+    def image(self, value):
+        """사진 칸 → 홈페이지에서 쓸 주소 (http 로 시작하면 그대로, 아니면 저장소 기준 경로). 없으면 ''"""
+        v = (value or "").strip()
+        if not v:
+            return ""
+        if v in self._img_cache:
+            return self._img_cache[v]
+        fid, name = self.drive_file(v)
+        if fid:
+            res = download_drive_image(fid, name) or ""
+        elif v.startswith("http"):
+            res = v
+        elif (ROOT / v).exists():
+            res = v
+        else:
+            print("::warning::사진 '{}'를 찾을 수 없습니다. SEINSNC/사진 폴더의 파일 이름과 똑같이 적었는지 확인하세요.".format(v))
+            res = ""
+        self._img_cache[v] = res
+        return res
+
+    def file_link(self, value):
+        """자료 칸 → 내려받기 주소 (드라이브 파일이면 드라이브 보기 링크)"""
+        v = (value or "").strip()
+        if not v:
+            return ""
+        fid, _ = self.drive_file(v)
+        if fid:
+            return "https://drive.google.com/file/d/{}/view".format(fid)
+        if v.startswith("http"):
+            return v
+        if (ROOT / v).exists():
+            return "{r}" + v
+        print("::warning::자료 '{}'를 찾을 수 없습니다. SEINSNC/자료 폴더의 파일 이름과 똑같이 적었는지 확인하세요.".format(v))
+        return ""
 
     def gallery_count(self, code):
         return sum(1 for g in self.gallery if g["분류"] == code)
@@ -292,7 +411,7 @@ def footer(s, root):
 
     first_group = s.groups[0][1] if s.groups else []
     company = [p for p in first_group if p["형식"] != "사업"]
-    others = [p for p in s.pages if p["형식"] in ("갤러리", "공지사항", "문의")]
+    others = [p for p in s.pages if p["형식"] in ("갤러리", "공지사항", "문의", "자료실")]
     webmail = s.get("웹메일주소")
     extra = '<li><a href="{}" rel="noopener">사내 웹메일</a></li>'.format(esc(webmail)) if webmail else ""
     note = s.get("바닥글_안내")
@@ -385,10 +504,14 @@ def sub_page(s, p, content):
                         tabs=tabs, content=content)
 
 
+def src(path):
+    return esc(path) if path.startswith("http") else "{r}" + esc(path)
+
+
 def photo(path, label, ico, teal=False):
     t = " teal" if teal else ""
     if path:
-        return '<div class="ph{t}"><img src="{{r}}{p}" alt="{a}" loading="lazy"></div>'.format(t=t, p=esc(path), a=esc(label))
+        return '<div class="ph{t}"><img src="{p}" alt="{a}" loading="lazy"></div>'.format(t=t, p=src(path), a=esc(label))
     return '<div class="ph{t}"><div>{i}사진 준비 중</div></div>'.format(t=t, i=ico.replace('class="ico"', ""))
 
 
@@ -562,9 +685,9 @@ def page_history(s, p):
 def page_cert(s, p):
     cards = ""
     for r in s.certs:
-        img = r.get("인증서이미지")
-        top = ('<img src="{{r}}{}" alt="{} 인증서" loading="lazy" style="border-radius:10px;margin-bottom:20px;border:1px solid var(--line)">'
-               .format(esc(img), esc(r["인증명"])) if img else ICONS["인증"])
+        img = s.image(r.get("인증서이미지"))
+        top = ('<img src="{}" alt="{} 인증서" loading="lazy" style="border-radius:10px;margin-bottom:20px;border:1px solid var(--line)">'
+               .format(src(img), esc(r["인증명"])) if img else ICONS["인증"])
         cards += '<div class="card reveal">{}<h3>{}</h3><p>{}</p></div>'.format(top, fmt(r["인증명"]), fmt(r["설명"]))
     inq = s.by_type.get("문의", [{}])[0].get("파일주소")
     note = ('<p class="note">인증서 사본이 필요하신 경우 <a href="{{r}}{}" style="color:var(--blue);font-weight:600">문의사항</a>으로 요청해 주세요.</p>'
@@ -668,7 +791,7 @@ def page_business(s, p):
   <div class="prose">{lead}<div class="prose" style="margin-top:28px">{body}</div>{btns}</div>
   {ph}
 </div>""".format(lead=lead, body=body, btns='<div class="hero-cta">{}</div>'.format(btns) if btns else "",
-                 ph=photo(p.get("사진"), p["제목"], icon(p.get("아이콘")), teal))
+                 ph=photo(s.image(p.get("사진")), p["제목"], icon(p.get("아이콘")), teal))
     tail = ""
     if p.get("하단안내"):
         tail += '<p class="note">{}</p>'.format(fmt(p["하단안내"]))
@@ -717,9 +840,23 @@ def page_inquiry(s, p):
 </div>""".format(opts=opts, rows=rows))
 
 
+def page_library(s, p):
+    items = sorted(s.library, key=lambda r: r.get("날짜", ""), reverse=True)
+    if not items:
+        return sub_page(s, p, '<p class="note">등록된 자료가 없습니다.</p>')
+    li = ""
+    for r in items:
+        link = s.file_link(r.get("파일", ""))
+        btn = ('<a class="btn line" href="{}" target="_blank" rel="noopener">내려받기</a>'.format(link) if link else "")
+        li += ('<li><div class="lib"><span class="t">{t}</span><time class="d">{d}</time>{b}'
+               '{desc}</div></li>').format(t=fmt(r["제목"]), d=esc(r.get("날짜", "")), b=btn,
+                                           desc='<p class="b">{}</p>'.format(fmt(r["설명"])) if r.get("설명") else "")
+    return sub_page(s, p, '<ul class="news-list library">{}</ul>'.format(li))
+
+
 RENDER = {
     "인사말": page_greeting, "연혁": page_history, "기업인증": page_cert, "조직도": page_org,
-    "오시는길": page_location, "사업": page_business, "갤러리": page_gallery, "공지사항": page_notice, "문의": page_inquiry,
+    "오시는길": page_location, "사업": page_business, "갤러리": page_gallery, "공지사항": page_notice, "문의": page_inquiry, "자료실": page_library,
 }
 
 
@@ -729,8 +866,12 @@ def write_data_js(s):
     notices = sorted(s.notices, key=dkey, reverse=True)
     data = {
         "SITE": {"email": s.get("문의메일")},
-        "NOTICES": [{"title": n["제목"], "date": n["날짜"], "body": n.get("내용", ""), "isNew": yes(n.get("NEW", ""))} for n in notices],
-        "GALLERY": [{"cat": g["분류"], "title": g["제목"], "desc": g.get("설명", ""), "img": g.get("사진파일", "")} for g in s.gallery],
+        "NOTICES": [{"title": n["제목"], "date": n["날짜"], "body": n.get("내용", ""), "isNew": yes(n.get("NEW", "")),
+                     "file": {"name": s.drive_file(n["첨부"])[1] if not n["첨부"].startswith("http") else "첨부파일",
+                              "url": s.file_link(n["첨부"]).replace("{r}", "")} if n.get("첨부") else None}
+                    for n in notices],
+        "GALLERY": [{"cat": g["분류"], "title": g["제목"], "desc": g.get("설명", ""), "img": s.image(g.get("사진파일") or g.get("사진", ""))}
+                    for g in s.gallery],
         "GALLERY_CATS": {b["코드"]: b["메뉴이름"] for b in s.business},
     }
     lines = ["/* 이 파일은 tools/build.py 가 관리용 엑셀에서 자동으로 만듭니다. 직접 고치지 말고 엑셀을 수정하세요. */"]
