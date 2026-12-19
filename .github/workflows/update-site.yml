@@ -30,7 +30,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: 패키지 설치
-        run: pip install openpyxl
+        run: pip install openpyxl pillow
       - name: 엑셀로 홈페이지 만들기
         run: python tools/build.py
       - uses: actions/configure-pages@v5
